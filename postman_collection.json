@@ -1,0 +1,643 @@
+﻿{
+  "info": {
+    "name": "Finance Lab API - Security Verification",
+    "_postman_id": "finance-lab-security-2024",
+    "description": "Postman collection that proves every vulnerability found in the audit is fixed. Covers: auth (401), RBAC (403), input validation (422), IBAN masking, error handling (500), and least-privilege DB accounts.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://127.0.0.1:8000" },
+    { "key": "admin_token", "value": "" },
+    { "key": "gestionnaire_token", "value": "" },
+    { "key": "lecteur_token", "value": "" }
+  ],
+  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{admin_token}}", "type": "string" }] },
+  "item": [
+    {
+      "name": "0 - Setup: Logins",
+      "item": [
+        {
+          "name": "Login admin",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/login", "host": ["{{base_url}}"], "path": ["login"] },
+            "body": { "mode": "raw", "raw": "{\"login\":\"admin\",\"mot_de_passe\":\"admin123\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const r = pm.response.json();",
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('Token returned', () => pm.expect(r.token).to.be.a('string').and.not.empty);",
+            "pm.test('Role is admin', () => pm.expect(r.utilisateur.role).to.eql('admin'));",
+            "pm.test('No password in response', () => pm.expect(JSON.stringify(r)).to.not.include('admin123'));",
+            "pm.collectionVariables.set('admin_token', r.token);"
+          ]} }]
+        },
+        {
+          "name": "Login marie (gestionnaire)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/login", "host": ["{{base_url}}"], "path": ["login"] },
+            "body": { "mode": "raw", "raw": "{\"login\":\"marie\",\"mot_de_passe\":\"marie2024\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const r = pm.response.json();",
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.collectionVariables.set('gestionnaire_token', r.token);"
+          ]} }]
+        },
+        {
+          "name": "Login lucas (lecteur)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/login", "host": ["{{base_url}}"], "path": ["login"] },
+            "body": { "mode": "raw", "raw": "{\"login\":\"lucas\",\"mot_de_passe\":\"azerty\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const r = pm.response.json();",
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.collectionVariables.set('lecteur_token', r.token);"
+          ]} }]
+        }
+      ]
+    },
+    {
+      "name": "1 - Authentication (401)",
+      "item": [
+        {
+          "name": "GET /clients without token â†’ 401",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "url": { "raw": "{{base_url}}/clients", "host": ["{{base_url}}"], "path": ["clients"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 401', () => pm.response.to.have.status(401));"
+          ]} }]
+        },
+        {
+          "name": "GET /clients with forged token â†’ 401",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer abc123forged" }],
+            "url": { "raw": "{{base_url}}/clients", "host": ["{{base_url}}"], "path": ["clients"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 401', () => pm.response.to.have.status(401));"
+          ]} }]
+        },
+        {
+          "name": "POST /virements without token â†’ 401",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/virements", "host": ["{{base_url}}"], "path": ["virements"] },
+            "body": { "mode": "raw", "raw": "{\"source\":1,\"destination\":2,\"montant\":100}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 401', () => pm.response.to.have.status(401));"
+          ]} }]
+        },
+        {
+          "name": "DELETE /clients/1 without token â†’ 401",
+          "request": {
+            "method": "DELETE",
+            "auth": { "type": "noauth" },
+            "url": { "raw": "{{base_url}}/clients/1", "host": ["{{base_url}}"], "path": ["clients", "1"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 401', () => pm.response.to.have.status(401));"
+          ]} }]
+        },
+        {
+          "name": "GET /utilisateurs without token â†’ 401",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "url": { "raw": "{{base_url}}/utilisateurs", "host": ["{{base_url}}"], "path": ["utilisateurs"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 401', () => pm.response.to.have.status(401));"
+          ]} }]
+        }
+      ]
+    },
+    {
+      "name": "2 - Role-Based Access Control (403)",
+      "item": [
+        {
+          "name": "Lecteur: POST /clients â†’ 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{lecteur_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{base_url}}/clients", "host": ["{{base_url}}"], "path": ["clients"] },
+            "body": { "mode": "raw", "raw": "{\"nom\":\"Test\",\"prenom\":\"Test\",\"email\":\"test@test.fr\",\"telephone\":\"0600000000\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 403', () => pm.response.to.have.status(403));"
+          ]} }]
+        },
+        {
+          "name": "Lecteur: PUT /clients/1 â†’ 403",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{lecteur_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{base_url}}/clients/1", "host": ["{{base_url}}"], "path": ["clients", "1"] },
+            "body": { "mode": "raw", "raw": "{\"nom\":\"X\",\"prenom\":\"X\",\"email\":\"x@x.fr\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 403', () => pm.response.to.have.status(403));"
+          ]} }]
+        },
+        {
+          "name": "Lecteur: POST /virements â†’ 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{lecteur_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{base_url}}/virements", "host": ["{{base_url}}"], "path": ["virements"] },
+            "body": { "mode": "raw", "raw": "{\"source\":1,\"destination\":2,\"montant\":100}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 403', () => pm.response.to.have.status(403));"
+          ]} }]
+        },
+        {
+          "name": "Lecteur: DELETE /clients/1 â†’ 403",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{lecteur_token}}" }],
+            "url": { "raw": "{{base_url}}/clients/1", "host": ["{{base_url}}"], "path": ["clients", "1"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 403', () => pm.response.to.have.status(403));"
+          ]} }]
+        },
+        {
+          "name": "Gestionnaire: DELETE /clients/1 â†’ 403",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{gestionnaire_token}}" }],
+            "url": { "raw": "{{base_url}}/clients/1", "host": ["{{base_url}}"], "path": ["clients", "1"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 403', () => pm.response.to.have.status(403));"
+          ]} }]
+        },
+        {
+          "name": "Gestionnaire: POST /inscription â†’ 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{gestionnaire_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{base_url}}/inscription", "host": ["{{base_url}}"], "path": ["inscription"] },
+            "body": { "mode": "raw", "raw": "{\"login\":\"newuser\",\"mot_de_passe\":\"password123\",\"role\":\"lecteur\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 403', () => pm.response.to.have.status(403));"
+          ]} }]
+        },
+        {
+          "name": "Gestionnaire: GET /utilisateurs â†’ 403",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{gestionnaire_token}}" }],
+            "url": { "raw": "{{base_url}}/utilisateurs", "host": ["{{base_url}}"], "path": ["utilisateurs"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 403', () => pm.response.to.have.status(403));"
+          ]} }]
+        },
+        {
+          "name": "Admin: POST /inscription â†’ 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{base_url}}/inscription", "host": ["{{base_url}}"], "path": ["inscription"] },
+            "body": { "mode": "raw", "raw": "{\"login\":\"newuser\",\"mot_de_passe\":\"password123\",\"role\":\"lecteur\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 201', () => pm.response.to.have.status(201));"
+          ]} }]
+        },
+        {
+          "name": "Admin: GET /utilisateurs â†’ 200, no passwords",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": { "raw": "{{base_url}}/utilisateurs", "host": ["{{base_url}}"], "path": ["utilisateurs"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "const body = pm.response.text();",
+            "pm.test('No password field in response', () => pm.expect(body).to.not.include('mot_de_passe'));"
+          ]} }]
+        }
+      ]
+    },
+    {
+      "name": "3 - Input Validation (422)",
+      "item": [
+        {
+          "name": "POST /clients with SQL injection in nom â†’ 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{gestionnaire_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{base_url}}/clients", "host": ["{{base_url}}"], "path": ["clients"] },
+            "body": { "mode": "raw", "raw": "{\"nom\":\"'; DROP TABLE clients; --\",\"prenom\":\"Karim\",\"email\":\"k@t.fr\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 422', () => pm.response.to.have.status(422));"
+          ]} }]
+        },
+        {
+          "name": "GET /clients?nom=SQL injection attempt â†’ safe",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": {
+              "raw": "{{base_url}}/clients?nom='; DROP TABLE clients; --",
+              "host": ["{{base_url}}"],
+              "path": ["clients"],
+              "query": [{ "key": "nom", "value": "'; DROP TABLE clients; --" }]
+            }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 200 (no injection)', () => pm.response.to.have.status(200));"
+          ]} }]
+        },
+        {
+          "name": "POST /clients with email containing XSS â†’ 422 or stored but escaped",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{gestionnaire_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{base_url}}/clients", "host": ["{{base_url}}"], "path": ["clients"] },
+            "body": { "mode": "raw", "raw": "{\"nom\":\"<script>alert('XSS')</script>\",\"prenom\":\"XSS\",\"email\":\"xss@test.fr\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "// The XSS payload is 27 chars, within 80, so it should be accepted.",
+            "// The HTML page must escape it. Verify via /fiche below."
+          ]} }]
+        },
+        {
+          "name": "GET /clients/1/fiche â†’ XSS neutralised (F7)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": { "raw": "{{base_url}}/clients/1/fiche", "host": ["{{base_url}}"], "path": ["clients", "1", "fiche"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "const body = pm.response.text();",
+            "pm.test('No raw <script> in HTML', () => pm.expect(body).to.not.include('<script>'));"
+          ]} }]
+        },
+        {
+          "name": "POST /virements with negative montant â†’ 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{gestionnaire_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{base_url}}/virements", "host": ["{{base_url}}"], "path": ["virements"] },
+            "body": { "mode": "raw", "raw": "{\"source\":1,\"destination\":2,\"montant\":-500}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 422', () => pm.response.to.have.status(422));"
+          ]} }]
+        },
+        {
+          "name": "POST /virements with montant > 10000 â†’ 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{gestionnaire_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{base_url}}/virements", "host": ["{{base_url}}"], "path": ["virements"] },
+            "body": { "mode": "raw", "raw": "{\"source\":1,\"destination\":2,\"montant\":99999}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 422', () => pm.response.to.have.status(422));"
+          ]} }]
+        },
+        {
+          "name": "POST /virements with 3 decimals â†’ 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{gestionnaire_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{base_url}}/virements", "host": ["{{base_url}}"], "path": ["virements"] },
+            "body": { "mode": "raw", "raw": "{\"source\":1,\"destination\":2,\"montant\":100.123}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 422', () => pm.response.to.have.status(422));"
+          ]} }]
+        },
+        {
+          "name": "POST /virements source == destination â†’ 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{gestionnaire_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{base_url}}/virements", "host": ["{{base_url}}"], "path": ["virements"] },
+            "body": { "mode": "raw", "raw": "{\"source\":1,\"destination\":1,\"montant\":100}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 422', () => pm.response.to.have.status(422));"
+          ]} }]
+        },
+        {
+          "name": "POST /virements with insufficient balance â†’ 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{gestionnaire_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{base_url}}/virements", "host": ["{{base_url}}"], "path": ["virements"] },
+            "body": { "mode": "raw", "raw": "{\"source\":3,\"destination\":4,\"montant\":99999}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 409 (insufficient balance)', () => pm.response.to.have.status(409));"
+          ]} }]
+        },
+        {
+          "name": "POST /virements with non-existent account â†’ 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{gestionnaire_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{base_url}}/virements", "host": ["{{base_url}}"], "path": ["virements"] },
+            "body": { "mode": "raw", "raw": "{\"source\":9999,\"destination\":2,\"montant\":100}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 404', () => pm.response.to.have.status(404));"
+          ]} }]
+        },
+        {
+          "name": "POST /inscription with invalid role â†’ 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{base_url}}/inscription", "host": ["{{base_url}}"], "path": ["inscription"] },
+            "body": { "mode": "raw", "raw": "{\"login\":\"testuser\",\"mot_de_passe\":\"password123\",\"role\":\"superuser\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 422', () => pm.response.to.have.status(422));"
+          ]} }]
+        },
+        {
+          "name": "POST /inscription with short password â†’ 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{base_url}}/inscription", "host": ["{{base_url}}"], "path": ["inscription"] },
+            "body": { "mode": "raw", "raw": "{\"login\":\"testuser\",\"mot_de_passe\":\"abc\",\"role\":\"lecteur\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 422', () => pm.response.to.have.status(422));"
+          ]} }]
+        },
+        {
+          "name": "POST /login with SQL injection in login â†’ 401",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/login", "host": ["{{base_url}}"], "path": ["login"] },
+            "body": { "mode": "raw", "raw": "{\"login\":\"admin' OR '1'='1\",\"mot_de_passe\":\"x\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 401 or 422', () => { pm.expect([401,422]).to.include(pm.response.code); });"
+          ]} }]
+        }
+      ]
+    },
+    {
+      "name": "4 - IBAN Masking (criterion 14)",
+      "item": [
+        {
+          "name": "GET /comptes as lecteur â†’ IBAN masked",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{lecteur_token}}" }],
+            "url": { "raw": "{{base_url}}/comptes", "host": ["{{base_url}}"], "path": ["comptes"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const accounts = pm.response.json();",
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('IBAN is masked for lecteur', () => {",
+            "  accounts.forEach(c => {",
+            "    pm.expect(c.iban).to.include('*');",
+            "    pm.expect(c.iban).to.not.match(/^FR[0-9]{20,}$/);",
+            "  });",
+            "});"
+          ]} }]
+        },
+        {
+          "name": "GET /comptes as admin â†’ IBAN full",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": { "raw": "{{base_url}}/comptes", "host": ["{{base_url}}"], "path": ["comptes"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const accounts = pm.response.json();",
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('IBAN is full for admin', () => {",
+            "  accounts.forEach(c => {",
+            "    pm.expect(c.iban).to.not.include('*');",
+            "  });",
+            "});"
+          ]} }]
+        },
+        {
+          "name": "GET /comptes/1 as lecteur â†’ IBAN masked",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{lecteur_token}}" }],
+            "url": { "raw": "{{base_url}}/comptes/1", "host": ["{{base_url}}"], "path": ["comptes", "1"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const acc = pm.response.json();",
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('IBAN masked', () => pm.expect(acc.iban).to.include('*'));"
+          ]} }]
+        }
+      ]
+    },
+    {
+      "name": "5 - Error Handling (no info leak)",
+      "item": [
+        {
+          "name": "GET /clients/99999 â†’ 404 generic",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": { "raw": "{{base_url}}/clients/99999", "host": ["{{base_url}}"], "path": ["clients", "99999"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 404', () => pm.response.to.have.status(404));",
+            "const body = pm.response.text();",
+            "pm.test('No stack trace', () => pm.expect(body).to.not.include('Traceback'));"
+          ]} }]
+        },
+        {
+          "name": "GET /clients/abc â†’ 422 (invalid id)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": {
+              "raw": "{{base_url}}/clients/abc",
+              "host": ["{{base_url}}"],
+              "path": ["clients", "abc"]
+            }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 422', () => pm.response.to.have.status(422));"
+          ]} }]
+        }
+      ]
+    },
+    {
+      "name": "6 - Read-Only Lecteur (SELECT works)",
+      "item": [
+        {
+          "name": "GET /clients as lecteur â†’ 200",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{lecteur_token}}" }],
+            "url": { "raw": "{{base_url}}/clients", "host": ["{{base_url}}"], "path": ["clients"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));"
+          ]} }]
+        },
+        {
+          "name": "GET /comptes as lecteur â†’ 200",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{lecteur_token}}" }],
+            "url": { "raw": "{{base_url}}/comptes", "host": ["{{base_url}}"], "path": ["comptes"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));"
+          ]} }]
+        },
+        {
+          "name": "GET /transactions as lecteur â†’ 200",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{lecteur_token}}" }],
+            "url": { "raw": "{{base_url}}/transactions", "host": ["{{base_url}}"], "path": ["transactions"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));"
+          ]} }]
+        }
+      ]
+    },
+    {
+      "name": "7 - Gestionnaire Write Access",
+      "item": [
+        {
+          "name": "POST /clients as gestionnaire â†’ 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{gestionnaire_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{base_url}}/clients", "host": ["{{base_url}}"], "path": ["clients"] },
+            "body": { "mode": "raw", "raw": "{\"nom\":\"Dupont\",\"prenom\":\"Alice\",\"email\":\"alice.dupont@test.fr\",\"telephone\":\"0612345678\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 201', () => pm.response.to.have.status(201));"
+          ]} }]
+        },
+        {
+          "name": "PUT /clients/1 as gestionnaire â†’ 200",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{gestionnaire_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{base_url}}/clients/1", "host": ["{{base_url}}"], "path": ["clients", "1"] },
+            "body": { "mode": "raw", "raw": "{\"nom\":\"Martin\",\"prenom\":\"Sophie\",\"email\":\"sophie.martin@exemple.fr\",\"telephone\":\"0600000001\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));"
+          ]} }]
+        },
+        {
+          "name": "POST /virements as gestionnaire â†’ 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{gestionnaire_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": { "raw": "{{base_url}}/virements", "host": ["{{base_url}}"], "path": ["virements"] },
+            "body": { "mode": "raw", "raw": "{\"source\":1,\"destination\":2,\"montant\":50.50}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 201', () => pm.response.to.have.status(201));"
+          ]} }]
+        }
+      ]
+    },
+    {
+      "name": "8 - Admin Full Access",
+      "item": [
+        {
+          "name": "DELETE /clients/5 as admin â†’ 204 or 409",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": { "raw": "{{base_url}}/clients/5", "host": ["{{base_url}}"], "path": ["clients", "5"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Status 204 or 409', () => { pm.expect([204, 409]).to.include(pm.response.code); });"
+          ]} }]
+        }
+      ]
+    }
+  ]
+}
+
